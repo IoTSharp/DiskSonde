@@ -1,0 +1,10 @@
+Dec  2 10:55:05 test-host kernel: ata2: SATA link up 6.0 Gbps (SStatus 133 SControl 300)
+Dec  2 10:57:42 test-host kernel: ata2.00: irq_stat 0x08000000, interface fatal error
+Dec  2 10:57:42 test-host kernel: ata2: SError: { UnrecovData 10B8B BadCRC }
+Dec  2 10:57:42 test-host kernel: ata2.00: failed command: READ FPDMA QUEUED
+Dec  2 10:57:42 test-host kernel: ata2: hard resetting link
+Dec  2 10:58:33 test-host kernel: ata2: SError: { RecovData UnrecovData HostInt 10B8B BadCRC }
+Dec  2 10:58:33 test-host kernel: ata2.00: failed command: WRITE FPDMA QUEUED
+Dec  2 10:58:33 test-host kernel: ata2: hard resetting link
+Dec  2 10:58:34 test-host kernel: ata2: SATA link up 3.0 Gbps (SStatus 123 SControl 320)
+Dec  2 11:15:28 test-host kernel: ata2: SATA link up 1.5 Gbps (SStatus 113 SControl 310)

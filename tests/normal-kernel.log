@@ -1,0 +1,3 @@
+test-host kernel: Write protecting the kernel read-only data: 3216k
+test-host kernel: EXT4-fs (sda1): mounted filesystem with ordered data mode. Opts: errors=remount-ro
+test-host kernel: ata2: SATA link up 6.0 Gbps (SStatus 133 SControl 300)
