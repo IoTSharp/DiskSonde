@@ -60,3 +60,7 @@ codex mcp list
 可以直接向 AI 提出「检查这台 Linux 主机的车道数据目录，分别说明盘体寿命、备用块、运行故障及缺失证据」。从仓库运行 Codex 时可用 `$disksonde` 加载随仓库提供的技能。没有配置 MCP 时，技能可使用 `disksonde --path /EMRC-ETC/DATA --format json`。 [DiskSonde 技能](.agents/skills/disksonde/SKILL.md) · [Codex MCP 配置说明](https://developers.openai.com/codex/mcp)
 
 输出取 `structuredContent`，兼容客户端也可解析工具结果中的文本 JSON。Windows 客户端可通过 WSL 启动 Linux 程序，采样范围是该 WSL 实例。车道采样需在目标 Linux 上启动 DiskSonde。 [MCP 参数、结果和示例](docs/diagnostics.md#mcp-接入)
+
+### 让 AI 检测远程设备
+
+在 AI 请求中给出设备的 SSH 别名或明确资产名，以及待检查的数据目录。例如「用 $disksonde 检查 lab-arm 的 `/srv/data`，回传原始 JSON，说明寿命、运行故障和缺失证据」。技能会先核对目标 Linux 和用户态架构，再选用匹配的静态文件，校验上传文件，限时检测，回收报告并清理临时部署。XJETC 车道使用既有资产解析、SSH 和值班检查入口。 [远程部署与采集流程](.agents/skills/disksonde/references/remote-collection.md)

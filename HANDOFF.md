@@ -4,6 +4,7 @@
 
 - 静态 CLI 内置中英文帮助、Linux 区域自动识别和 `--help-ai`。同一个可执行文件以 `--mcp` 启动 stdio 服务，工具 `disksonde_probe` 与 CLI 共用只读探测和 JSON v2 格式。README 和 `.agents/skills/disksonde/SKILL.md` 提供 AI 使用入口。
 - Release 静态产物位于 `out/ai-20261202/arm/disksonde` 和 `out/ai-20261202/x86/disksonde`。i386 的 6 项 CTest 均通过。另驱动 i386 产物实际交换 JSON-RPC，验证 2025-11-25 的工具发现、结构化和文本结果一致、重复参数拒绝，以及 2025-03-26 的批处理和文本结果。
+- 仓库技能包含远程 Linux 诊断流程。隔离 i386 容器验证了用户态 ELF 识别、暂存文件 SHA-256 校验、限时执行、JSON v2 回收和清理。现场 SSH 文件传输与真盘采集为 NOT_RUN。已安装的旧 XJETC lane runner 采集文本，结构化 eMMC 证据需要 JSON 路径。 [远程采集流程](.agents/skills/disksonde/references/remote-collection.md)
 
 ## 2026-12-02 eMMC
 

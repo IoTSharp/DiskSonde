@@ -8,3 +8,4 @@
 - 新增 JSON v2 与 C ABI v2。CLI 默认静态链接，可单文件运行。
 - 新增内置中英文 `--help` 与 `--help-ai`，支持 Linux 区域设置和 `--lang`。
 - 新增纯 C MCP stdio 模式、`disksonde_probe` 和仓库内 DiskSonde agent 技能。
+- 补充 agent 技能的远程部署与采集流程，涵盖系统和 ABI 识别、产物校验、JSON 回收和现场清理。
