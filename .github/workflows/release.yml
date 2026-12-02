@@ -109,12 +109,18 @@ jobs:
               grep -Eq 'Machine:[[:space:]]+ARM$' <<< "$elf_header"
               grep -Fq 'Version5 EABI, soft-float ABI' <<< "$elf_header"
               elf_attributes=$(readelf -AW "$binary")
-              grep -Eq 'Tag_CPU_arch:[[:space:]]+v7$' <<< "$elf_attributes"
+              printf '%s\n' "$elf_attributes"
+              # The pinned PCCT build reports the ARMv5T baseline, supported by ARMv7-A.
+              if ! grep -Eq 'Tag_CPU_arch:[[:space:]]+(v5T|v7)$' <<< "$elf_attributes"; then
+                echo 'Unexpected CPU architecture attributes for the ARMv7 release.' >&2
+                exit 1
+              fi
               if grep -Fq 'Tag_ABI_VFP_args: VFP registers' <<< "$elf_attributes"; then
                 exit 1
               fi
               elf_notes=$(readelf -nW "$binary")
               kernel_abi=$(awk -F 'ABI: ' '/OS: Linux, ABI: / {print $2; exit}' <<< "$elf_notes")
+              printf 'Minimum Linux ABI: %s\n' "$kernel_abi"
               [[ "$kernel_abi" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
               [[ "$(printf '%s\n' "$kernel_abi" 3.10.0 | sort -V | sed -n '1p')" == "$kernel_abi" ]]
               ;;

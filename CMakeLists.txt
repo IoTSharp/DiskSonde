@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.5)
-project(DiskSonde VERSION 0.1.0 LANGUAGES C)
+project(DiskSonde VERSION 0.1.1 LANGUAGES C)
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(FATAL_ERROR "DiskSonde uses Linux storage interfaces")
