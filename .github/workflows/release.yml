@@ -1,0 +1,213 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-armv7
+            platform: linux/amd64
+            image: ghcr.io/iotsharp/pcct-build-arm@sha256:51f7fc7cf1c9add75d7e652082ae01d7165c5a97549304ff7cc8aacaed88021b
+          - target: linux-i386
+            platform: linux/386
+            image: ghcr.io/iotsharp/pcct-build-x86@sha256:f391dcf56906ac2ddc82dec125828daf835b5ab14213e715b4e48ecff361ed66
+          - target: linux-x86_64
+
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+      RELEASE_TARGET: ${{ matrix.target }}
+      PCCT_PLATFORM: ${{ matrix.platform }}
+      PCCT_IMAGE: ${{ matrix.image }}
+      LC_ALL: C
+
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Verify the release tag
+        shell: bash
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(git rev-parse HEAD)" == "$(git rev-parse --verify "$GITHUB_REF^{commit}")" ]]
+
+      - name: Build and test
+        shell: bash
+        run: |
+          mkdir -p release-binary
+          if [[ "$RELEASE_TARGET" == linux-x86_64 ]]; then
+            cmake -S . -B release-build -DCMAKE_BUILD_TYPE=Release \
+              -DDISKSONDE_STATIC_CLI=ON -DCMAKE_C_FLAGS=-Werror
+            cmake --build release-build --parallel 2
+            ctest --test-dir release-build --output-on-failure --timeout 30 --no-tests=error
+            install -m 0755 release-build/disksonde release-binary/disksonde
+            cp release-build/CMakeCache.txt release-binary/CMakeCache.txt
+          else
+            docker pull --platform "$PCCT_PLATFORM" "$PCCT_IMAGE"
+            docker run --rm --network none --platform "$PCCT_PLATFORM" \
+              --mount "type=bind,source=$PWD,target=/src,readonly" \
+              --mount "type=bind,source=$PWD/release-binary,target=/deliver" \
+              --entrypoint /bin/sh --env "RELEASE_TARGET=$RELEASE_TARGET" "$PCCT_IMAGE" -c '
+                set -eu
+                set -- -DCMAKE_BUILD_TYPE=Release -DDISKSONDE_STATIC_CLI=ON
+                if [ "$RELEASE_TARGET" = linux-armv7 ]; then
+                  set -- "$@" -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=armv7 \
+                    -DCMAKE_C_COMPILER="$CC" -DBUILD_TESTING=OFF \
+                    "-DCMAKE_C_FLAGS=-Werror -march=armv7-a -mfloat-abi=soft"
+                else
+                  set -- "$@" -DCMAKE_C_FLAGS=-Werror
+                fi
+                cmake -S /src -B /tmp/build "$@"
+                if [ "$RELEASE_TARGET" = linux-i386 ]; then
+                  cmake --build /tmp/build -- -j2
+                  cd /tmp/build
+                  ctest --output-on-failure --timeout 30
+                else
+                  cmake --build /tmp/build --target disksonde_cli -- -j2
+                fi
+                install -m 0755 /tmp/build/disksonde /deliver/disksonde
+                cp /tmp/build/CMakeCache.txt /deliver/CMakeCache.txt
+              '
+          fi
+          project_version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' release-binary/CMakeCache.txt)
+          [[ "$RELEASE_TAG" == "v$project_version" ]]
+
+      - name: Verify static executable and architecture
+        shell: bash
+        run: |
+          binary=release-binary/disksonde
+          test -x "$binary"
+          elf_header=$(readelf -hW "$binary")
+          elf_programs=$(readelf -lW "$binary")
+          elf_dynamic=$(readelf -dW "$binary")
+          printf '%s\n' "$elf_header"
+          grep -Eq 'Data:[[:space:]]+2.s complement, little endian' <<< "$elf_header"
+          if grep -Eq '^[[:space:]]*INTERP[[:space:]]' <<< "$elf_programs" ||
+             grep -Fq '(NEEDED)' <<< "$elf_dynamic"; then
+            echo 'An interpreter or shared library was found in the static executable.' >&2
+            exit 1
+          fi
+          case "$RELEASE_TARGET" in
+            linux-armv7)
+              grep -Eq 'Class:[[:space:]]+ELF32' <<< "$elf_header"
+              grep -Eq 'Machine:[[:space:]]+ARM$' <<< "$elf_header"
+              grep -Fq 'Version5 EABI, soft-float ABI' <<< "$elf_header"
+              elf_attributes=$(readelf -AW "$binary")
+              grep -Eq 'Tag_CPU_arch:[[:space:]]+v7$' <<< "$elf_attributes"
+              if grep -Fq 'Tag_ABI_VFP_args: VFP registers' <<< "$elf_attributes"; then
+                exit 1
+              fi
+              elf_notes=$(readelf -nW "$binary")
+              kernel_abi=$(awk -F 'ABI: ' '/OS: Linux, ABI: / {print $2; exit}' <<< "$elf_notes")
+              [[ "$kernel_abi" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+              [[ "$(printf '%s\n' "$kernel_abi" 3.10.0 | sort -V | sed -n '1p')" == "$kernel_abi" ]]
+              ;;
+            linux-i386)
+              grep -Eq 'Class:[[:space:]]+ELF32' <<< "$elf_header"
+              grep -Eq 'Machine:[[:space:]]+Intel 80386$' <<< "$elf_header"
+              ;;
+            linux-x86_64)
+              grep -Eq 'Class:[[:space:]]+ELF64' <<< "$elf_header"
+              grep -Eq 'Machine:[[:space:]]+Advanced Micro Devices X86-64$' <<< "$elf_header"
+              ;;
+          esac
+
+      - name: Smoke test the ARM executable under user-mode emulation
+        if: matrix.target == 'linux-armv7'
+        shell: bash
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 \
+            install --yes --no-install-recommends qemu-user
+          timeout -k 2s 15s qemu-arm -cpu cortex-a9 release-binary/disksonde --help-ai --lang en
+
+      - name: Package the executable
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          archive="release-assets/disksonde-$RELEASE_TAG-$RELEASE_TARGET.tar.gz"
+          source_date_epoch=$(git show --no-patch --format=%ct HEAD)
+          tar --directory=release-binary --format=ustar --mtime="@$source_date_epoch" \
+            --owner=0 --group=0 --numeric-owner -cf - disksonde | gzip -n > "$archive"
+          [[ "$(tar -tzf "$archive")" == disksonde ]]
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ matrix.target }}
+          path: release-assets/*.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: build
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: linux-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Prepare hashes and release notes
+        shell: bash
+        run: |
+          awk -v heading="## $RELEASE_TAG" '
+            $0 == heading { emit = 1; next }
+            emit && /^## / { exit }
+            emit { print }
+          ' CHANGELOG.md > release-notes.md
+          grep -q '[^[:space:]]' release-notes.md
+          cd release-assets
+          sha256sum "disksonde-$RELEASE_TAG-linux-armv7.tar.gz" \
+            "disksonde-$RELEASE_TAG-linux-i386.tar.gz" \
+            "disksonde-$RELEASE_TAG-linux-x86_64.tar.gz" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      - name: Publish verified archives
+        shell: bash
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=(
+            "release-assets/disksonde-$RELEASE_TAG-linux-armv7.tar.gz"
+            "release-assets/disksonde-$RELEASE_TAG-linux-i386.tar.gz"
+            "release-assets/disksonde-$RELEASE_TAG-linux-x86_64.tar.gz"
+            release-assets/SHA256SUMS
+          )
+          if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft); then
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+            if [[ "$draft" == true ]]; then
+              gh release edit "$RELEASE_TAG" --draft=false
+            fi
+          else
+            gh release create "$RELEASE_TAG" "${assets[@]}" --verify-tag \
+              --title "DiskSonde $RELEASE_TAG" --notes-file release-notes.md
+          fi
