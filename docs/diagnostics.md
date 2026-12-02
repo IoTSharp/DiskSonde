@@ -26,6 +26,8 @@ int check_startup_storage(ds_report *report)
 
 默认 3000 ms 用于日志扫描和硬件命令预算，设备故障恢复或阻塞在内核的 I/O 可能超出预算。调用应在工作线程，启动 UI 单独等待有限时长。避免连续启动多个阻塞探测。监测结果用于提示，业务停收和下班条件由车道既有状态机决定。
 
+应用需要 eMMC 证据时使用 `ds_report_v2`、`ds_probe_v2` 和 `ds_finding_message_zh_v2`。初始化选项仍用 `ds_options_init_v1`。旧二进制可以继续调用原 v1 符号。 [eMMC 字段、等级和命令](emmc.md)
+
 | 等级 | 判定 |
 | --- | --- |
 | 严重 | 目标存储只读、空间或 inode 耗尽、内核记录到块设备或文件系统错误，或 SMART 健康告警 |
@@ -33,4 +35,29 @@ int check_startup_storage(ds_report *report)
 | 未能确认 | 无已知告警，但部分来源无权读取、无法识别或扫描不完整 |
 | 正常 | 各核心来源可读，未发现触发项 |
 
-Linux `SG_IO` 和 NVMe 管理 ioctl 是内置采集入口。盘体命令限于 IDENTIFY、SMART 读取/状态和日志读取。保存日志回放最多扫描首 4 MiB 或 32,768 条，可传入清洗后的小文件进行调查。ATA 字段为原始值，无法识别的厂商字段不用于判定。USB/SAT、RAID 和不同型号的真实硬件支持度取决于驱动与桥接器。
+Linux `SG_IO`、NVMe 管理 ioctl 和 MMC ioctl 是内置采集入口。盘体命令限于识别和状态读取，包括 eMMC SEND_EXT_CSD。保存日志回放最多扫描首 4 MiB 或 32,768 条，可传入清洗后的小文件进行调查。ATA 字段为原始值，无法识别的厂商字段不用于判定。USB/SAT、RAID 和不同型号的真实硬件支持度取决于驱动与桥接器。
+
+## MCP 接入
+
+`disksonde --mcp` 启动只读 stdio 服务。客户端完成 MCP 初始化后，通过 `tools/list` 发现 `disksonde_probe`。调用与 CLI 使用同一套 Linux 采集权限。
+
+| 工具参数 | CLI 对应项 | 默认值 |
+| --- | --- | --- |
+| `path` | `--path` | `/` |
+| `device` | `--device` | 根据挂载定位 |
+| `protocol` | `--protocol` | `auto`，另接受 `ata`、`nvme`、`emmc` |
+| `kernel_log` | `--kernel-log` | 实时 `/dev/kmsg` |
+| `window_seconds` | `--window-seconds` | 900，允许 1 至 86400 |
+| `deadline_ms` | `--deadline-ms` | 3000，允许 100 至 30000 |
+
+工具结果包含与 `--format json` 相同的诊断报告。支持结构化结果的协议版本提供 `structuredContent`，各支持版本均提供含 JSON 的文本结果。`critical`、`warning` 和 `unknown` 是诊断等级。无效参数等调用错误用 `isError` 或 JSON-RPC 错误表示。
+
+可在客户端配置中使用以下 Codex TOML。
+
+```toml
+[mcp_servers.disksonde]
+command = "/opt/disksonde/disksonde"
+args = ["--mcp"]
+```
+
+`disksonde --help` 按 `LC_ALL`、`LC_MESSAGES`、`LANG` 的顺序选择帮助语言。中文区域显示中文，其他区域回退为英文。`--lang zh` 或 `--lang en` 显式覆盖。`--help-ai` 直接显示 AI 调用与判读说明。 [Codex MCP 配置说明](https://developers.openai.com/codex/mcp) · [eMMC JSON 字段](emmc.md#json-和-c-接口)

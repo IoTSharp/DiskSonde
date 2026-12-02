@@ -4,3 +4,7 @@
 
 - 新增纯 C Linux 诊断库与 CLI，支持 ATA/SATA SMART、SATA PHY、NVMe 健康、文件系统空间与只读状态、内核存储故障。
 - 新增中文结构化启动诊断结果，以及 X02 脱敏日志回放。
+- 新增纯 C eMMC 身份、EXT_CSD 寿命、备用块、块设备和主控统计，以及按目标归属的内核故障诊断。
+- 新增 JSON v2 与 C ABI v2。CLI 默认静态链接，可单文件运行。
+- 新增内置中英文 `--help` 与 `--help-ai`，支持 Linux 区域设置和 `--lang`。
+- 新增纯 C MCP stdio 模式、`disksonde_probe` 和仓库内 DiskSonde agent 技能。

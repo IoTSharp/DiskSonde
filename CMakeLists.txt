@@ -12,13 +12,17 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
-add_library(disksonde_backends STATIC src/os.c src/ata.c src/nvme.c)
+option(DISKSONDE_STATIC_CLI "Link disksonde as a standalone static executable" ON)
+
+add_library(disksonde_backends STATIC src/os.c src/ata.c src/nvme.c src/emmc.c)
 set_target_properties(disksonde_backends PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     C_VISIBILITY_PRESET hidden)
 target_include_directories(disksonde_backends PRIVATE include src)
 target_compile_definitions(disksonde_backends PRIVATE _GNU_SOURCE _FILE_OFFSET_BITS=64)
 target_compile_options(disksonde_backends PRIVATE -Wall -Wextra -Wpedantic)
+# Pre-glibc 2.17 ARM toolchains keep clock_gettime in librt.
+target_link_libraries(disksonde_backends PUBLIC rt)
 
 add_library(disksonde SHARED src/disksonde.c)
 set_target_properties(disksonde PROPERTIES
@@ -33,13 +37,22 @@ target_compile_options(disksonde PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(disksonde PRIVATE disksonde_backends)
 set_property(TARGET disksonde APPEND_STRING PROPERTY LINK_FLAGS " -Wl,--no-undefined")
 
-add_executable(disksonde_cli src/cli.c)
-set_target_properties(disksonde_cli PROPERTIES
-    OUTPUT_NAME disksonde
-    BUILD_WITH_INSTALL_RPATH TRUE
-    INSTALL_RPATH "$ORIGIN;$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+add_executable(disksonde_cli src/cli.c src/help.c src/mcp.c src/mcp_json.c)
+set_target_properties(disksonde_cli PROPERTIES OUTPUT_NAME disksonde)
 target_compile_options(disksonde_cli PRIVATE -Wall -Wextra -Wpedantic)
-target_link_libraries(disksonde_cli PRIVATE disksonde)
+target_compile_definitions(disksonde_cli PRIVATE DISKSONDE_VERSION="${PROJECT_VERSION}")
+if(DISKSONDE_STATIC_CLI)
+    target_sources(disksonde_cli PRIVATE src/disksonde.c)
+    target_include_directories(disksonde_cli PRIVATE include)
+    target_compile_definitions(disksonde_cli PRIVATE _GNU_SOURCE _FILE_OFFSET_BITS=64)
+    target_link_libraries(disksonde_cli PRIVATE disksonde_backends)
+    set_property(TARGET disksonde_cli APPEND_STRING PROPERTY LINK_FLAGS " -static")
+else()
+    set_target_properties(disksonde_cli PROPERTIES
+        BUILD_WITH_INSTALL_RPATH TRUE
+        INSTALL_RPATH "$ORIGIN;$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+    target_link_libraries(disksonde_cli PRIVATE disksonde)
+endif()
 
 if(BUILD_TESTING)
     add_executable(disksonde_ata_test tests/test_ata.c)
@@ -53,11 +66,31 @@ if(BUILD_TESTING)
     target_compile_options(disksonde_os_test PRIVATE -Wall -Wextra -Wpedantic)
     target_link_libraries(disksonde_os_test PRIVATE disksonde_backends)
     add_test(NAME linux_os COMMAND disksonde_os_test)
+
+    add_executable(disksonde_emmc_test tests/test_emmc.c)
+    target_include_directories(disksonde_emmc_test PRIVATE include src)
+    target_compile_options(disksonde_emmc_test PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+    target_link_libraries(disksonde_emmc_test PRIVATE disksonde_backends)
+    add_test(NAME emmc_ext_csd COMMAND disksonde_emmc_test)
+
+    add_executable(disksonde_emmc_kernel_test tests/test_emmc_kernel.c)
+    target_include_directories(disksonde_emmc_kernel_test PRIVATE include src)
+    target_compile_definitions(disksonde_emmc_kernel_test PRIVATE _GNU_SOURCE _FILE_OFFSET_BITS=64)
+    target_compile_options(disksonde_emmc_kernel_test PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+    target_link_libraries(disksonde_emmc_kernel_test PRIVATE disksonde_backends)
+    add_test(NAME emmc_kernel COMMAND disksonde_emmc_kernel_test)
+
     add_executable(disksonde_startup_test tests/test_startup.c)
     target_link_libraries(disksonde_startup_test PRIVATE disksonde)
     add_test(NAME startup_report
         COMMAND disksonde_startup_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/x02-kernel.log
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/normal-kernel.log)
+
+    add_test(NAME cli_help_and_mcp
+        COMMAND ${CMAKE_COMMAND} -DDS_CLI=$<TARGET_FILE:disksonde_cli>
+            -DDS_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli_mcp.cmake)
+    set_tests_properties(cli_help_and_mcp PROPERTIES TIMEOUT 20)
 endif()
 
 install(TARGETS disksonde disksonde_cli
