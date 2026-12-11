@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.5)
-project(DiskSonde VERSION 0.1.2 LANGUAGES C)
+project(DiskSonde VERSION 0.1.3 LANGUAGES C)
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(FATAL_ERROR "DiskSonde uses Linux storage interfaces")
@@ -13,6 +13,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
 option(DISKSONDE_STATIC_CLI "Link disksonde as a standalone static executable" ON)
+set(DISKSONDE_HTTP_PREFIX "" CACHE PATH "Prefix containing static libcurl and OpenSSL")
 
 add_library(disksonde_backends STATIC src/os.c src/ata.c src/nvme.c src/emmc.c)
 set_target_properties(disksonde_backends PROPERTIES
@@ -52,6 +53,26 @@ else()
         BUILD_WITH_INSTALL_RPATH TRUE
         INSTALL_RPATH "$ORIGIN;$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
     target_link_libraries(disksonde_cli PRIVATE disksonde)
+endif()
+
+if(DISKSONDE_HTTP_PREFIX)
+    if(NOT DISKSONDE_STATIC_CLI)
+        message(FATAL_ERROR "Static HTTP transport requires a static DiskSonde CLI")
+    endif()
+    set(http_libdir "${DISKSONDE_HTTP_PREFIX}/lib")
+    foreach(library curl ssl crypto)
+        if(NOT EXISTS "${http_libdir}/lib${library}.a")
+            message(FATAL_ERROR "Missing static archive ${http_libdir}/lib${library}.a")
+        endif()
+    endforeach()
+    target_sources(disksonde_cli PRIVATE src/lane_http.c)
+    target_include_directories(disksonde_cli PRIVATE "${DISKSONDE_HTTP_PREFIX}/include")
+    target_compile_definitions(disksonde_cli PRIVATE DISKSONDE_LANE_HTTP)
+    target_link_libraries(disksonde_cli PRIVATE "${http_libdir}/libcurl.a"
+        "${http_libdir}/libssl.a" "${http_libdir}/libcrypto.a" pthread dl m)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm")
+        target_link_libraries(disksonde_cli PRIVATE atomic)
+    endif()
 endif()
 
 if(BUILD_TESTING)

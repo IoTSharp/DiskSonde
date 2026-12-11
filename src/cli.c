@@ -6,6 +6,9 @@
 #include "help.h"
 #include "mcp.h"
 #include "mcp_json.h"
+#ifdef DISKSONDE_LANE_HTTP
+#include "lane_http.h"
+#endif
 
 #include <errno.h>
 #include <inttypes.h>
@@ -518,24 +521,32 @@ static int parse_probe_option(const char *name, const char *value, ds_options *o
 }
 
 /* Only an explicit LaneApp off-duty response permits a scheduled probe. */
-static int lane_off_duty(void)
+int ds_lane_duty_status(const char *input, size_t length)
 {
-    char input[MCP_JSON_MAX_BYTES + 1];
-    const size_t length = fread(input, 1, sizeof input, stdin);
     mcp_json_doc doc;
     uint32_t code;
-    if (ferror(stdin) || length > MCP_JSON_MAX_BYTES || !mcp_json_parse(&doc, input, length) ||
+    if (length > MCP_JSON_MAX_BYTES || !mcp_json_parse(&doc, input, length) ||
         !mcp_json_u32(&doc, mcp_json_get(&doc, 0, "code"), &code) || code != 0)
-        return 1;
+        return 2;
 
     const int data = mcp_json_get(&doc, 0, "data");
-    return mcp_json_is_string(&doc, mcp_json_get(&doc, data, "loginStatus"), "0") ? 0 : 1;
+    const int login = mcp_json_get(&doc, data, "loginStatus");
+    if (mcp_json_is_string(&doc, login, "0"))
+        return 0;
+    return mcp_json_is_string(&doc, login, "1") ? 1 : 2;
 }
 
 int main(int argc, char *argv[])
 {
-    if (argc == 2 && strcmp(argv[1], "--lane-off-duty") == 0)
-        return lane_off_duty();
+    if (argc == 2 && strcmp(argv[1], "--lane-off-duty") == 0) {
+        char input[MCP_JSON_MAX_BYTES + 1];
+        const size_t length = fread(input, 1, sizeof input, stdin);
+        return ferror(stdin) || ds_lane_duty_status(input, length) != 0;
+    }
+#ifdef DISKSONDE_LANE_HTTP
+    if (argc >= 2 && strcmp(argv[1], "--lane-http") == 0)
+        return ds_lane_http(argc - 2, argv + 2);
+#endif
 
     ds_options options;
     int json = 0, mcp = 0, help = 0, have_probe_option = 0;

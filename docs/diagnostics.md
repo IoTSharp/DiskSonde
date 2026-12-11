@@ -39,6 +39,10 @@ Linux `SG_IO`、NVMe 管理 ioctl 和 MMC ioctl 是内置采集入口。盘体�
 
 ## LaneBoss 定时采集
 
+发布版的 `--lane-http duty` 查询本机 LaneApp 值班接口。`--lane-http check REPORT_CONF` 验证上报入口，`--lane-http upload REPORT_CONF` 从标准输入读取报告并返回 HTTP 状态码。配置文件依次保存 HTTPS 地址、车道令牌和可选 CA 文件路径，每项独占一行。HTTPS 上报校验证书链与地址，优先使用下发的 CA。
+
+`scripts/build-static-http.sh` 从已核对 SHA-256 的源码归档生成三份静态库，将工作目录下的 `prefix` 传给 CMake 的 `DISKSONDE_HTTP_PREFIX` 即可生成带 HTTP 功能的静态 CLI。发布流程为 ARMv7、i386 和 x86_64 执行同一构建脚本。
+
 `disksonde --lane-off-duty` 从标准输入读取 LaneApp `POST /api/status` 的响应。JSON 中 `code` 必须为数字 `0`，`data.loginStatus` 必须为字符串 `"0"`。字段重复、数据缺失、无效 JSON 和在班均返回 `1`，该命令只解析状态。LaneBoss 安装的调度脚本采集前查询两次，成功后调用普通只读 JSON 探测，经 HTTPS 上报。
 
 ## MCP 接入

@@ -1,6 +1,6 @@
 # DiskSonde
 
-LaneBoss 可用 `--lane-off-duty` 确认 LaneApp 已下班，再通过定时服务运行只读探测并上报结果。 [定时采集接入](docs/diagnostics.md#laneboss-定时采集)
+发布版内置静态 libcurl 和 OpenSSL。LaneBoss 可用 DiskSonde 查询值班状态、执行只读探测和通过 HTTPS 上报。 [定时采集接入](docs/diagnostics.md#laneboss-定时采集)
 
 DiskSonde 是纯 C 的 Linux 存储诊断工具。它从业务目录定位磁盘和文件系统，检查盘体健康、可用空间、只读状态和内核存储错误。支持 ATA/SATA SMART、NVMe 健康日志和 eMMC 的 EXT_CSD 寿命、备用块及主控故障。可用静态单文件在现场采集，也可通过 MCP stdio 交给 AI 调用。
 

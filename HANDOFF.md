@@ -28,3 +28,5 @@
 ## LaneBoss 定时采集
 
 服务端负责部署、调度、认证上报和汇总。CLI `--lane-off-duty` 使用已有 JSON 解析器确认 LaneApp 下班，之后的只读探测继续使用 JSON v2。
+
+v0.1.3 在发布 CLI 中加入 `--lane-http`，依赖版本和归档 SHA-256 位于 `scripts/build-static-http.sh`。LaneBoss 定时脚本使用该入口查询本机值班状态和上报。

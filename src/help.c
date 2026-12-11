@@ -10,7 +10,12 @@ static const char command_line[] =
     "            [--format text|json]\n"
     "  disksonde --help|-h|--help-ai [--lang auto|zh|en]\n"
     "  disksonde --mcp\n"
-    "  disksonde --lane-off-duty < lane-status.json\n";
+    "  disksonde --lane-off-duty < lane-status.json\n"
+#ifdef DISKSONDE_LANE_HTTP
+    "  disksonde --lane-http available|duty\n"
+    "  disksonde --lane-http check|upload REPORT_CONF\n"
+#endif
+    ;
 
 static const char manual_en[] =
     "\nOptions\n"

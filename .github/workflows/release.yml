@@ -28,6 +28,8 @@ jobs:
             platform: linux/386
             image: ghcr.io/iotsharp/pcct-build-x86@sha256:f391dcf56906ac2ddc82dec125828daf835b5ab14213e715b4e48ecff361ed66
           - target: linux-x86_64
+            platform: linux/amd64
+            image: ghcr.io/iotsharp/pcct-build-x64@sha256:d943038fdf9dd8b19c6306193bc9f69b36eba24bd4c8f7ddde5791108d3b709b
 
     env:
       RELEASE_TAG: ${{ github.ref_name }}
@@ -50,22 +52,20 @@ jobs:
       - name: Build and test
         shell: bash
         run: |
-          mkdir -p release-binary
-          if [[ "$RELEASE_TARGET" == linux-x86_64 ]]; then
-            cmake -S . -B release-build -DCMAKE_BUILD_TYPE=Release \
-              -DDISKSONDE_STATIC_CLI=ON -DCMAKE_C_FLAGS=-Werror
-            cmake --build release-build --parallel 2
-            ctest --test-dir release-build --output-on-failure --timeout 30 --no-tests=error
-            install -m 0755 release-build/disksonde release-binary/disksonde
-            cp release-build/CMakeCache.txt release-binary/CMakeCache.txt
-          else
+          mkdir -p release-binary release-dependencies
+          curl --fail --silent --show-error --location --retry 2 --max-time 90 \
+            -o release-dependencies/curl-8.24.0.tar.gz https://curl.se/download/curl-8.24.0.tar.gz
+          curl --fail --silent --show-error --location --retry 2 --max-time 90 \
+            -o release-dependencies/openssl-3.5.10.tar.gz \
+            https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
             docker pull --platform "$PCCT_PLATFORM" "$PCCT_IMAGE"
             docker run --rm --network none --platform "$PCCT_PLATFORM" \
               --mount "type=bind,source=$PWD,target=/src,readonly" \
               --mount "type=bind,source=$PWD/release-binary,target=/deliver" \
               --entrypoint /bin/sh --env "RELEASE_TARGET=$RELEASE_TARGET" "$PCCT_IMAGE" -c '
                 set -eu
-                set -- -DCMAKE_BUILD_TYPE=Release -DDISKSONDE_STATIC_CLI=ON
+                timeout -k 5 480 sh /src/scripts/build-static-http.sh "$RELEASE_TARGET" /src/release-dependencies /tmp/http
+                set -- -DCMAKE_BUILD_TYPE=Release -DDISKSONDE_STATIC_CLI=ON -DDISKSONDE_HTTP_PREFIX=/tmp/http/prefix
                 if [ "$RELEASE_TARGET" = linux-armv7 ]; then
                   set -- "$@" -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=armv7 \
                     -DCMAKE_C_COMPILER="$CC" -DBUILD_TESTING=OFF \
@@ -74,17 +74,21 @@ jobs:
                   set -- "$@" -DCMAKE_C_FLAGS=-Werror
                 fi
                 cmake -S /src -B /tmp/build "$@"
-                if [ "$RELEASE_TARGET" = linux-i386 ]; then
+                if [ "$RELEASE_TARGET" != linux-armv7 ]; then
                   cmake --build /tmp/build -- -j2
                   cd /tmp/build
                   ctest --output-on-failure --timeout 30
+                  ./disksonde --lane-http available
                 else
                   cmake --build /tmp/build --target disksonde_cli -- -j2
                 fi
                 install -m 0755 /tmp/build/disksonde /deliver/disksonde
+                cc=${CC:-gcc}
+                "$("$cc" -print-prog-name=strip)" /deliver/disksonde
+                cp /tmp/http/curl-8.24.0/COPYING /deliver/LICENSE-libcurl.txt
+                cp /tmp/http/openssl-3.5.10/LICENSE.txt /deliver/LICENSE-OpenSSL.txt
                 cp /tmp/build/CMakeCache.txt /deliver/CMakeCache.txt
               '
-          fi
           project_version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' release-binary/CMakeCache.txt)
           [[ "$RELEASE_TAG" == "v$project_version" ]]
 
@@ -142,6 +146,13 @@ jobs:
           sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 \
             install --yes --no-install-recommends qemu-user
           timeout -k 2s 15s qemu-arm -cpu cortex-a9 release-binary/disksonde --help-ai --lang en
+          timeout -k 2s 15s qemu-arm -cpu cortex-a9 release-binary/disksonde --lane-http available
+          timeout -k 2s 45s python3 tests/test_lane_http.py qemu-arm -cpu cortex-a9 release-binary/disksonde
+
+      - name: Exercise static HTTP and HTTPS
+        if: matrix.target != 'linux-armv7'
+        shell: bash
+        run: timeout -k 2s 45s python3 tests/test_lane_http.py release-binary/disksonde
 
       - name: Package the executable
         shell: bash
@@ -150,8 +161,8 @@ jobs:
           archive="release-assets/disksonde-$RELEASE_TAG-$RELEASE_TARGET.tar.gz"
           source_date_epoch=$(git show --no-patch --format=%ct HEAD)
           tar --directory=release-binary --format=ustar --mtime="@$source_date_epoch" \
-            --owner=0 --group=0 --numeric-owner -cf - disksonde | gzip -n > "$archive"
-          [[ "$(tar -tzf "$archive")" == disksonde ]]
+            --owner=0 --group=0 --numeric-owner -cf - disksonde LICENSE-libcurl.txt LICENSE-OpenSSL.txt | gzip -n > "$archive"
+          [[ "$(tar -tzf "$archive" | grep -xc disksonde)" == 1 ]]
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
