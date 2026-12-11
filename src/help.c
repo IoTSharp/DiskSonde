@@ -11,6 +11,7 @@ static const char command_line[] =
     "  disksonde --help|-h|--help-ai [--lang auto|zh|en]\n"
     "  disksonde --mcp\n"
     "  disksonde --lane-off-duty < lane-status.json\n"
+    "  disksonde --run-bounded SECONDS GRACE -- COMMAND [ARG...]\n"
 #ifdef DISKSONDE_LANE_HTTP
     "  disksonde --lane-http available|duty\n"
     "  disksonde --lane-http check|upload REPORT_CONF\n"
@@ -38,6 +39,7 @@ static const char manual_en[] =
     "                       then LANG. Use zh or en to select explicitly.\n"
     "  --mcp                Serve the read-only probe over MCP stdio.\n"
     "  --lane-off-duty      Validate LaneApp status JSON. Exit 0 only when off duty.\n"
+    "  --run-bounded        Run a child process in its own group with a bounded timeout.\n"
     "\nExamples\n"
     "  disksonde --path /EMRC-ETC/DATA\n"
     "  disksonde --path /EMRC-ETC/DATA --protocol emmc --format json\n"
@@ -73,6 +75,7 @@ static const char manual_zh[] =
     "                       顺序判断，zh 和 en 显式选择对应语言。\n"
     "  --mcp                通过 MCP 标准输入输出提供只读探测。\n"
     "  --lane-off-duty      校验 LaneApp 状态 JSON，仅明确下班时返回 0。\n"
+    "  --run-bounded        在独立进程组内限时运行子进程，超时后终止。\n"
     "\n示例\n"
     "  disksonde --path /EMRC-ETC/DATA\n"
     "  disksonde --path /EMRC-ETC/DATA --protocol emmc --format json\n"

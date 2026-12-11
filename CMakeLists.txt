@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.5)
-project(DiskSonde VERSION 0.1.3 LANGUAGES C)
+project(DiskSonde VERSION 0.1.4 LANGUAGES C)
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(FATAL_ERROR "DiskSonde uses Linux storage interfaces")
@@ -42,6 +42,7 @@ add_executable(disksonde_cli src/cli.c src/help.c src/mcp.c src/mcp_json.c)
 set_target_properties(disksonde_cli PROPERTIES OUTPUT_NAME disksonde)
 target_compile_options(disksonde_cli PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(disksonde_cli PRIVATE DISKSONDE_VERSION="${PROJECT_VERSION}")
+target_link_libraries(disksonde_cli PRIVATE rt)
 if(DISKSONDE_STATIC_CLI)
     target_sources(disksonde_cli PRIVATE src/disksonde.c)
     target_include_directories(disksonde_cli PRIVATE include)
@@ -112,6 +113,10 @@ if(BUILD_TESTING)
             -DDS_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli_mcp.cmake)
     set_tests_properties(cli_help_and_mcp PROPERTIES TIMEOUT 20)
+    add_test(NAME cli_run_bounded
+        COMMAND ${CMAKE_COMMAND} -DDS_CLI=$<TARGET_FILE:disksonde_cli>
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_run_bounded.cmake)
+    set_tests_properties(cli_run_bounded PROPERTIES TIMEOUT 12)
 endif()
 
 install(TARGETS disksonde disksonde_cli

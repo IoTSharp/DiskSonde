@@ -17,6 +17,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <signal.h>
+#include <sys/stat.h>
+#include <sys/statfs.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <linux/magic.h>
 
 static int number(const char *value, uint32_t *out)
 {
@@ -488,6 +494,95 @@ static int help_language(const char *value)
     return -1;
 }
 
+/* Keep the group leader unreaped until signals have been sent to its group. */
+static int wait_bounded(pid_t child, const sigset_t *signals, struct timespec deadline)
+{
+    for (unsigned attempt = 0; attempt < 64; ++attempt) {
+        siginfo_t info;
+        memset(&info, 0, sizeof info);
+        if (waitid(P_PID, (id_t)child, &info, WEXITED | WNOHANG | WNOWAIT) != 0)
+            return -1;
+        if (info.si_pid == child)
+            return SIGCHLD;
+
+        struct timespec now;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+            return -1;
+        struct timespec remaining = {deadline.tv_sec - now.tv_sec, deadline.tv_nsec - now.tv_nsec};
+        if (remaining.tv_nsec < 0) {
+            --remaining.tv_sec;
+            remaining.tv_nsec += 1000000000L;
+        }
+        if (remaining.tv_sec < 0)
+            return 0;
+
+        const int received = sigtimedwait(signals, NULL, &remaining);
+        if (received < 0 && errno == EAGAIN)
+            return 0;
+        if (received != SIGCHLD && !(received < 0 && errno == EINTR))
+            return received;
+    }
+    return -1;
+}
+
+static int run_bounded(int argc, char *argv[])
+{
+    uint32_t seconds, grace;
+    if (argc < 4 || !number(argv[0], &seconds) || !number(argv[1], &grace) ||
+        seconds == 0 || seconds > 300 || grace == 0 || grace > 10 ||
+        strcmp(argv[2], "--") != 0)
+        return 125;
+
+    struct timespec deadline;
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0)
+        return 125;
+    deadline.tv_sec += seconds;
+
+    sigset_t signals, inherited;
+    sigemptyset(&signals);
+    sigaddset(&signals, SIGCHLD);
+    sigaddset(&signals, SIGTERM);
+    sigaddset(&signals, SIGHUP);
+    sigaddset(&signals, SIGINT);
+    sigaddset(&signals, SIGQUIT);
+    if (sigprocmask(SIG_BLOCK, &signals, &inherited) != 0 ||
+        signal(SIGCHLD, SIG_DFL) == SIG_ERR)
+        return 125;
+
+    const pid_t child = fork();
+    if (child < 0)
+        return 125;
+    if (child == 0) {
+        if (setpgid(0, 0) != 0 || sigprocmask(SIG_SETMASK, &inherited, NULL) != 0)
+            _exit(125);
+        execvp(argv[3], &argv[3]);
+        _exit(127);
+    }
+    (void)setpgid(child, child);
+    const int result = wait_bounded(child, &signals, deadline);
+    int status;
+    if (result == SIGCHLD) {
+        (void)kill(-child, SIGKILL);
+        if (waitpid(child, &status, 0) != child)
+            return 125;
+        if (WIFEXITED(status))
+            return WEXITSTATUS(status);
+        return WIFSIGNALED(status) ? 128 + WTERMSIG(status) : 125;
+    }
+
+    (void)kill(-child, SIGTERM);
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) == 0) {
+        deadline.tv_sec += grace;
+        (void)wait_bounded(child, &signals, deadline);
+    }
+    (void)kill(-child, SIGKILL);
+    /* An uninterruptible ioctl can keep the child alive and holding its lock. */
+    (void)waitpid(child, &status, WNOHANG);
+    if (result == 0)
+        return 124;
+    return result > 0 ? 128 + result : 125;
+}
+
 static int parse_probe_option(const char *name, const char *value, ds_options *options, int *json)
 {
     if (strcmp(name, "--path") == 0)
@@ -538,6 +633,19 @@ int ds_lane_duty_status(const char *input, size_t length)
 
 int main(int argc, char *argv[])
 {
+    if (argc == 4 && strcmp(argv[1], "--lane-rename") == 0)
+        return rename(argv[2], argv[3]) != 0;
+    if (argc == 3 && strcmp(argv[1], "--lane-private-dir") == 0) {
+        struct stat info;
+        return lstat(argv[2], &info) != 0 || !S_ISDIR(info.st_mode) ||
+               info.st_uid != 0 || (info.st_mode & 07777) != 0700;
+    }
+    if (argc == 3 && strcmp(argv[1], "--lane-tmpfs") == 0) {
+        struct statfs info;
+        return statfs(argv[2], &info) != 0 || info.f_type != TMPFS_MAGIC;
+    }
+    if (argc >= 2 && strcmp(argv[1], "--run-bounded") == 0)
+        return run_bounded(argc - 2, argv + 2);
     if (argc == 2 && strcmp(argv[1], "--lane-off-duty") == 0) {
         char input[MCP_JSON_MAX_BYTES + 1];
         const size_t length = fread(input, 1, sizeof input, stdin);

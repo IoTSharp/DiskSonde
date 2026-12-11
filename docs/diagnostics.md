@@ -39,6 +39,8 @@ Linux `SG_IO`、NVMe 管理 ioctl 和 MMC ioctl 是内置采集入口。盘体�
 
 ## LaneBoss 定时采集
 
+`--run-bounded SECONDS GRACE -- COMMAND [ARG...]` 在独立进程组启动命令。达到超时后发送 SIGTERM，宽限期结束后发送 SIGKILL。超时退出码为 `124`，启动失败返回 `125` 或 `127`。如果进程阻塞在不可中断的内核调用中，它会继续持有继承的文件锁，直到内核允许其退出。车道安装与探测使用此入口。
+
 发布版的 `--lane-http duty` 查询本机 LaneApp 值班接口。`--lane-http check REPORT_CONF` 验证上报入口，`--lane-http upload REPORT_CONF` 从标准输入读取报告并返回 HTTP 状态码。配置文件依次保存 HTTPS 地址、车道令牌和可选 CA 文件路径，每项独占一行。HTTPS 上报校验证书链与地址，优先使用下发的 CA。
 
 `scripts/build-static-http.sh` 从已核对 SHA-256 的源码归档生成三份静态库，将工作目录下的 `prefix` 传给 CMake 的 `DISKSONDE_HTTP_PREFIX` 即可生成带 HTTP 功能的静态 CLI。发布流程为 ARMv7、i386 和 x86_64 执行同一构建脚本。

@@ -147,6 +147,7 @@ jobs:
             install --yes --no-install-recommends qemu-user
           timeout -k 2s 15s qemu-arm -cpu cortex-a9 release-binary/disksonde --help-ai --lang en
           timeout -k 2s 15s qemu-arm -cpu cortex-a9 release-binary/disksonde --lane-http available
+          timeout -k 2s 15s qemu-arm -cpu cortex-a9 release-binary/disksonde --run-bounded 1 1 -- /bin/true
           timeout -k 2s 45s python3 tests/test_lane_http.py qemu-arm -cpu cortex-a9 release-binary/disksonde
 
       - name: Exercise static HTTP and HTTPS
