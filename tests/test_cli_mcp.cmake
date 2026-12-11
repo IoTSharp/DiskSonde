@@ -48,3 +48,21 @@ if(NOT messages MATCHES [=["protocolVersion" *: *"2025-11-25"]=] OR
    NOT messages MATCHES [=["isError" *: *true]=])
     message(FATAL_ERROR "Unexpected MCP responses: ${messages}")
 endif()
+
+function(check_lane_status fixture expected)
+    set(path "${DS_TEST_DIR}/disksonde-lane-status.json")
+    file(WRITE "${path}" "${fixture}")
+    execute_process(COMMAND "${DS_CLI}" --lane-off-duty
+        INPUT_FILE "${path}" RESULT_VARIABLE status TIMEOUT 2)
+    file(REMOVE "${path}")
+    if(NOT status EQUAL expected)
+        message(FATAL_ERROR "Unexpected LaneApp duty decision: ${status} for ${fixture}")
+    endif()
+endfunction()
+
+check_lane_status([=[{"code":0,"data":{"loginStatus":"0"}}]=] 0)
+check_lane_status([=[{"code":0,"data":{"loginStatus":"1"}}]=] 1)
+check_lane_status([=[{"code":0,"data":{"loginStatus":0}}]=] 1)
+check_lane_status([=[{"code":0,"data":{"loginStatus":"1","loginStatus":"0"}}]=] 1)
+check_lane_status([=[{"code":1,"data":{"loginStatus":"0"}}]=] 1)
+check_lane_status([=[{"data":{"loginStatus":"0"}}]=] 1)

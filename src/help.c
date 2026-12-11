@@ -9,7 +9,8 @@ static const char command_line[] =
     "            [--kernel-log FILE] [--window-seconds N] [--deadline-ms N]\n"
     "            [--format text|json]\n"
     "  disksonde --help|-h|--help-ai [--lang auto|zh|en]\n"
-    "  disksonde --mcp\n";
+    "  disksonde --mcp\n"
+    "  disksonde --lane-off-duty < lane-status.json\n";
 
 static const char manual_en[] =
     "\nOptions\n"
@@ -31,6 +32,7 @@ static const char manual_en[] =
     "  --lang MODE          Help language only. auto checks LC_ALL, LC_MESSAGES,\n"
     "                       then LANG. Use zh or en to select explicitly.\n"
     "  --mcp                Serve the read-only probe over MCP stdio.\n"
+    "  --lane-off-duty      Validate LaneApp status JSON. Exit 0 only when off duty.\n"
     "\nExamples\n"
     "  disksonde --path /EMRC-ETC/DATA\n"
     "  disksonde --path /EMRC-ETC/DATA --protocol emmc --format json\n"
@@ -65,6 +67,7 @@ static const char manual_zh[] =
     "  --lang MODE          仅控制帮助语言。auto 按 LC_ALL、LC_MESSAGES、LANG\n"
     "                       顺序判断，zh 和 en 显式选择对应语言。\n"
     "  --mcp                通过 MCP 标准输入输出提供只读探测。\n"
+    "  --lane-off-duty      校验 LaneApp 状态 JSON，仅明确下班时返回 0。\n"
     "\n示例\n"
     "  disksonde --path /EMRC-ETC/DATA\n"
     "  disksonde --path /EMRC-ETC/DATA --protocol emmc --format json\n"

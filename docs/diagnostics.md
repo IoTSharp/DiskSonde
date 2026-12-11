@@ -37,6 +37,10 @@ int check_startup_storage(ds_report *report)
 
 Linux `SG_IO`、NVMe 管理 ioctl 和 MMC ioctl 是内置采集入口。盘体命令限于识别和状态读取，包括 eMMC SEND_EXT_CSD。保存日志回放最多扫描首 4 MiB 或 32,768 条，可传入清洗后的小文件进行调查。ATA 字段为原始值，无法识别的厂商字段不用于判定。USB/SAT、RAID 和不同型号的真实硬件支持度取决于驱动与桥接器。
 
+## LaneBoss 定时采集
+
+`disksonde --lane-off-duty` 从标准输入读取 LaneApp `POST /api/status` 的响应。JSON 中 `code` 必须为数字 `0`，`data.loginStatus` 必须为字符串 `"0"`。字段重复、数据缺失、无效 JSON 和在班均返回 `1`，该命令只解析状态。LaneBoss 安装的调度脚本采集前查询两次，成功后调用普通只读 JSON 探测，经 HTTPS 上报。
+
 ## MCP 接入
 
 `disksonde --mcp` 启动只读 stdio 服务。客户端完成 MCP 初始化后，通过 `tools/list` 发现 `disksonde_probe`。调用与 CLI 使用同一套 Linux 采集权限。

@@ -1,5 +1,9 @@
 # 变更记录
 
+## v0.1.2
+
+- 新增 `--lane-off-duty`，供 LaneBoss 的定时采集服务校验 LaneApp 状态。只有明确下班才允许采集。
+
 ## v0.1.1
 
 - 新增纯 C Linux 诊断库与 CLI，支持 ATA/SATA SMART、SATA PHY、NVMe 健康、文件系统空间与只读状态、内核存储故障。

@@ -5,6 +5,7 @@
 #include "disksonde.h"
 #include "help.h"
 #include "mcp.h"
+#include "mcp_json.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -516,8 +517,26 @@ static int parse_probe_option(const char *name, const char *value, ds_options *o
     return 1;
 }
 
+/* Only an explicit LaneApp off-duty response permits a scheduled probe. */
+static int lane_off_duty(void)
+{
+    char input[MCP_JSON_MAX_BYTES + 1];
+    const size_t length = fread(input, 1, sizeof input, stdin);
+    mcp_json_doc doc;
+    uint32_t code;
+    if (ferror(stdin) || length > MCP_JSON_MAX_BYTES || !mcp_json_parse(&doc, input, length) ||
+        !mcp_json_u32(&doc, mcp_json_get(&doc, 0, "code"), &code) || code != 0)
+        return 1;
+
+    const int data = mcp_json_get(&doc, 0, "data");
+    return mcp_json_is_string(&doc, mcp_json_get(&doc, data, "loginStatus"), "0") ? 0 : 1;
+}
+
 int main(int argc, char *argv[])
 {
+    if (argc == 2 && strcmp(argv[1], "--lane-off-duty") == 0)
+        return lane_off_duty();
+
     ds_options options;
     int json = 0, mcp = 0, help = 0, have_probe_option = 0;
     int zh = ds_help_locale_is_zh();

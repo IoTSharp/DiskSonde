@@ -25,3 +25,6 @@
 ## 后续
 
 先在获准的空闲 X02 上以相同设备和数据路径运行库与 smartctl 做对照，再验证目标 ARM 镜像。随后接 LaneApp 启动工作线程和提示，保留程序启动时限。已有 X02 的 smartctl 实盘记录为现场诊断证据，DiskSonde 的实盘 ATA、NVMe、ARM 和 LaneApp 启动界面仍待验证。
+## LaneBoss 定时采集
+
+服务端负责部署、调度、认证上报和汇总。CLI `--lane-off-duty` 使用已有 JSON 解析器确认 LaneApp 下班，之后的只读探测继续使用 JSON v2。
